@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d0b14">
+<title>DOQUEBRIN MUSIC</title>
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>DOQUEBRIN <span>MUSIC</span></h1>
+  <form id="busca">
+    <input id="q" type="search" placeholder="Buscar música ou artista" autocomplete="off">
+    <button>Buscar</button>
+  </form>
+  <label class="botao">Minhas músicas<input id="arquivos" type="file" accept="audio/*" multiple hidden></label>
+</header>
+
+<main id="inicio">
+  <div id="generos"></div>
+  <h2 id="titulo-lista">Em alta</h2>
+  <p id="aviso"></p>
+  <ul id="lista" class="grade"></ul>
+</main>
+
+<section id="sala" hidden>
+  <div class="barra-sala">
+    <button id="voltar">← Voltar</button>
+    <strong id="sala-genero"></strong>
+    <label><input id="auto" type="checkbox" checked> Tocar sem parar (mesmo gênero)</label>
+    <label>Transição <select id="tempo-mix"><option value="4">4 s</option><option value="8" selected>8 s</option><option value="16">16 s</option></select></label>
+  </div>
+
+  <div class="mesa">
+    <div class="deck" data-deck="0"></div>
+
+    <div class="mixer">
+      <button id="mixar" class="destaque">Próxima com mix</button>
+      <label class="cross">A<input id="cross" type="range" min="0" max="1" step="0.01" value="0">B</label>
+      <label>Volume geral<input id="master" type="range" min="0" max="1" step="0.01" value="0.9"></label>
+      <div class="pads">
+        <button data-pad="buzina">Buzina</button>
+        <button data-pad="grave">Grave</button>
+        <button data-pad="subida">Subida</button>
+        <button data-pad="chiado">Scratch</button>
+      </div>
+      <button id="gravar">● Gravar remix</button>
+      <a id="baixar" hidden>Baixar gravação</a>
+    </div>
+
+    <div class="deck" data-deck="1"></div>
+  </div>
+
+  <h2>Na fila</h2>
+  <ul id="fila" class="linhas"></ul>
+</section>
+
+<footer id="mini" hidden>
+  <img id="mini-capa" alt="">
+  <div class="mini-texto"><strong id="mini-titulo"></strong><small id="mini-artista"></small></div>
+  <button id="mini-ant" aria-label="Anterior">⏮</button>
+  <button id="mini-play" aria-label="Tocar ou pausar">▶</button>
+  <button id="mini-prox" aria-label="Próxima">⏭</button>
+  <button id="abrir-sala" class="destaque">Mesa de DJ</button>
+</footer>
+
+<template id="modelo-deck">
+  <div class="topo"><span class="letra"></span><div class="faixa"><strong class="titulo">Deck vazio</strong><small class="artista">Escolha uma música na fila</small></div></div>
+  <div class="disco" title="Arraste o disco para avançar ou voltar"><img alt=""></div>
+  <input class="posicao" type="range" min="0" max="1" step="0.001" value="0" aria-label="Posição na música">
+  <div class="tempos"><span class="agora">0:00</span><span class="bpm">-- BPM</span><span class="total">0:00</span></div>
+  <div class="linha">
+    <button class="play destaque">▶ Tocar</button>
+    <button class="inicio">⏮ Início</button>
+    <button class="sync" title="Iguala o andamento ao do outro deck">Sync</button>
+  </div>
+  <div class="linha"><span>Loop</span><button data-loop="1">1</button><button data-loop="2">2</button><button data-loop="4">4</button><button data-loop="8">8</button></div>
+  <div class="linha"><span title="Clique para marcar, clique de novo para pular, botão direito apaga">Marcas</span><button data-cue="0">1</button><button data-cue="1">2</button><button data-cue="2">3</button><button class="eco">Eco</button></div>
+  <label>Velocidade <output class="vel">100%</output><input class="velocidade" type="range" min="50" max="150" step="0.5" value="100"></label>
+  <label class="check"><input class="tom" type="checkbox"> Manter o tom original</label>
+  <label>Volume<input class="volume" type="range" min="0" max="1" step="0.01" value="1"></label>
+  <label>Agudo<input data-eq="agudo" type="range" min="-26" max="8" step="1" value="0"></label>
+  <label>Médio<input data-eq="medio" type="range" min="-26" max="8" step="1" value="0"></label>
+  <label>Grave<input data-eq="grave" type="range" min="-26" max="8" step="1" value="0"></label>
+  <label>Filtro (abafado ↔ fino)<input class="filtro" type="range" min="-1" max="1" step="0.02" value="0"></label>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>

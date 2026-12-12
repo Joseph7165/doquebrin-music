@@ -1,0 +1,52 @@
+:root{--fundo:#0d0b14;--painel:#17142399;--borda:#2e2845;--texto:#f1eefb;--fraco:#9a93b5;--a:#ff3d81;--b:#22d3ee;--cor:#a78bfa}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#2a1650,var(--fundo)) fixed;color:var(--texto);font:14px/1.4 system-ui,"Segoe UI",sans-serif;padding-bottom:90px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:16px 20px}
+h1{font-size:20px;margin:0;letter-spacing:1px}h1 span{color:var(--a)}
+h2{font-size:16px;margin:18px 0 10px}
+form{display:flex;gap:8px;flex:1;min-width:240px}
+input[type=search]{flex:1;min-width:0;background:var(--painel);border:1px solid var(--borda);color:var(--texto);border-radius:8px;padding:9px 12px}
+button,.botao,select,#baixar{background:#241f38;color:var(--texto);border:1px solid var(--borda);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit;text-decoration:none;text-align:center}
+button:hover,.botao:hover{border-color:var(--cor)}
+button.destaque{background:var(--cor);color:#140f24;border-color:var(--cor);font-weight:600}
+button.ligado{background:var(--texto);color:#140f24}
+main,#sala{padding:0 20px;max-width:1200px;margin:auto}
+#generos{display:flex;flex-wrap:wrap;gap:8px}
+#aviso{color:var(--fraco)}#aviso:empty{display:none}
+ul{list-style:none;margin:0;padding:0}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+.grade li{background:var(--painel);border:1px solid var(--borda);border-radius:12px;padding:10px;cursor:pointer}
+.grade li:hover{border-color:var(--cor)}
+.grade img,.grade .semcapa{width:100%;aspect-ratio:1;border-radius:8px;object-fit:cover;background:#241f38;display:block;margin-bottom:8px}
+li strong,li small,.faixa strong,.faixa small,.mini-texto strong,.mini-texto small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+small{color:var(--fraco)}
+.linhas li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--borda)}
+.linhas li div{flex:1;min-width:0}
+.barra-sala{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:12px}
+.mesa{display:grid;grid-template-columns:1fr 240px 1fr;gap:14px;align-items:start}
+.deck,.mixer{background:var(--painel);border:1px solid var(--borda);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.deck[data-deck="0"]{--cor:var(--a)}.deck[data-deck="1"]{--cor:var(--b)}
+.topo{display:flex;gap:10px;align-items:center}
+.letra{font-size:22px;font-weight:700;color:var(--cor)}
+.faixa{min-width:0;flex:1}
+.disco{width:170px;aspect-ratio:1;margin:4px auto;border-radius:50%;background:repeating-radial-gradient(circle,#0a0910 0 3px,#1d1a2b 3px 5px);border:3px solid var(--cor);display:grid;place-items:center;animation:girar 1.8s linear infinite;animation-play-state:paused;cursor:grab;touch-action:none}
+.disco.girando{animation-play-state:running}
+.disco img{width:48%;aspect-ratio:1;border-radius:50%;object-fit:cover;background:var(--cor);pointer-events:none;color:transparent}
+@keyframes girar{to{transform:rotate(360deg)}}
+.tempos{display:flex;justify-content:space-between;color:var(--fraco);font-variant-numeric:tabular-nums}
+.linha{display:flex;gap:6px;align-items:center}
+.linha button{flex:1;padding:7px 4px}
+.linha span{color:var(--fraco);width:52px}
+label{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;color:var(--fraco)}
+.deck label:not(.check),.mixer label:not(.cross){justify-content:space-between}
+.deck label:not(.check) input,.mixer label:not(.cross) input{width:100%}
+input[type=range]{accent-color:var(--cor);width:100%}
+.cross{flex-wrap:nowrap;font-weight:700}
+.pads{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pads button{height:52px}
+#gravar.ligado{background:#ef4444;color:#fff}
+footer{position:fixed;inset:auto 0 0 0;display:flex;gap:10px;align-items:center;padding:10px 20px;background:#120f1ef2;border-top:1px solid var(--borda)}
+#mini-capa{width:48px;height:48px;border-radius:8px;object-fit:cover;background:#241f38;color:transparent}
+.mini-texto{flex:1;min-width:0}
+@media(max-width:860px){.mesa{grid-template-columns:1fr}.mixer{order:-1}#mini-capa,#mini-ant{display:none}}
