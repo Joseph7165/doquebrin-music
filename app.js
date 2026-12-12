@@ -1,9 +1,5 @@
 'use strict';
 
-const API = 'https://api.audius.co/v1';
-const APP = 'app_name=webplayer';
-const GENEROS = ['Electronic', 'House', 'Hip-Hop/Rap', 'Trap', 'Pop', 'Latin', 'R&B/Soul', 'Rock', 'Funk', 'Reggae'];
-
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const relogio = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
@@ -20,28 +16,7 @@ let falhasSeguidas = 0;
 let avancando = false;    // evita pedir a próxima várias vezes ao mesmo tempo
 let relogioAviso;
 
-/* ---------- músicas ---------- */
-
-function converter(t) {
-  return {
-    id: t.id,
-    titulo: t.title,
-    artista: t.user?.name || 'Artista desconhecido',
-    genero: t.genre || '',
-    bpm: t.bpm || 0,
-    capa: t.artwork?.['480x480'] || '',
-    url: `${API}/tracks/${t.id}/stream?${APP}`,
-  };
-}
-
-async function buscarApi(caminho) {
-  const r = await fetch(`${API}${caminho}${caminho.includes('?') ? '&' : '?'}${APP}`);
-  if (!r.ok) throw new Error(r.status);
-  const { data } = await r.json();
-  return (data || []).filter(t => t.is_streamable !== false && !t.is_stream_gated).map(converter);
-}
-
-const emAlta = genero => buscarApi(`/tracks/trending?limit=60${genero ? '&genre=' + encodeURIComponent(genero) : ''}`);
+/* ---------- fila ---------- */
 
 function embaralhar(lista) {
   for (let i = lista.length - 1; i > 0; i--) {
@@ -51,26 +26,24 @@ function embaralhar(lista) {
   return lista;
 }
 
-/* Monta a fila só com músicas do mesmo gênero da que foi escolhida. */
+/* Monta a fila com músicas do mesmo gênero; sem parada para o gênero, usa a lista de onde a música veio. */
+let contexto = [];
 async function montarFila(musica) {
   const pedido = ++pedidoFila;
   generoAtual = musica.genero;
-  $('#sala-genero').textContent = generoAtual ? `Gênero: ${generoAtual}` : 'Gênero não informado';
+  mostrarGenero();
   fila = [];
   desenharFila();
-  let lista;
-  if (musica.local) {
-    lista = locais.filter(m => m.id !== musica.id);
-  } else {
-    try {
-      lista = embaralhar(await emAlta(musica.genero));
-    } catch {
-      lista = [];
-    }
-  }
+  let lista = [];
+  try {
+    if (musica.local) lista = locais;
+    else if (musica.fonte === 'audius') lista = embaralhar(await emAltaAudius(musica.genero)).filter(m => !musica.genero || m.genero === musica.genero);
+    else if (musica.generoId) lista = embaralhar(await parada(musica.generoId));
+  } catch { /* usa a lista atual */ }
   if (pedido !== pedidoFila) return;
   const tocadas = new Set([musica.id, ...historico.slice(-30).map(m => m.id)]);
-  fila = lista.filter(m => !tocadas.has(m.id) && (musica.local || !musica.genero || m.genero === musica.genero));
+  fila = lista.filter(m => !tocadas.has(m.id));
+  if (!fila.length) fila = contexto.filter(m => !tocadas.has(m.id));
   desenharFila();
   prepararProxima();
 }
@@ -151,13 +124,18 @@ class Deck {
   carregar(musica, automatico = false) {
     this.musica = musica;
     this.automatico = automatico;
+    this.toques = [];
     this.loop = null;
     this.marcas = [null, null, null];
     this.audio.src = musica.url;
     this.definirVelocidade(100);
+    $('.posicao', this.el).value = 0;
+    $('.agora', this.el).textContent = $('.total', this.el).textContent = '0:00';
+    // Trocar de música pausa o áudio sem avisar: redesenha os botões.
+    queueMicrotask(atualizarEstado);
     $('.titulo', this.el).textContent = musica.titulo;
     $('.artista', this.el).textContent = musica.artista;
-    $('.bpm', this.el).textContent = musica.bpm ? `${Math.round(musica.bpm)} BPM` : '-- BPM';
+    $('.bpm', this.el).textContent = musica.bpm ? `${Math.round(musica.bpm)} BPM` : 'Marcar BPM';
     const img = $('.disco img', this.el);
     musica.capa ? img.src = musica.capa : img.removeAttribute('src');
     $$('[data-loop],[data-cue]', this.el).forEach(b => b.classList.remove('ligado'));
@@ -165,6 +143,7 @@ class Deck {
 
   async tocar() {
     if (!this.musica) return;
+    if (youtube.ativo) youtube.fechar();
     iniciarAudio();
     try { await this.audio.play(); } catch (e) { if (e.name === 'NotAllowedError') avisar('Clique em Tocar para começar.'); }
   }
@@ -201,8 +180,23 @@ class Deck {
     if (this.loop && this.audio.currentTime >= this.loop.fim) this.audio.currentTime = this.loop.inicio;
   }
 
+  /* Sem BPM no catálogo: o DJ marca o tempo clicando no número, no ritmo da música. */
+  marcarBpm() {
+    if (!this.musica) return;
+    const agora = performance.now();
+    if (!this.toques?.length || agora - this.toques.at(-1) > 2000) this.toques = [];
+    this.toques.push(agora);
+    this.toques = this.toques.slice(-9);
+    if (this.toques.length < 4) { $('.bpm', this.el).textContent = 'Continue...'; return; }
+    const bpm = 60000 / ((this.toques.at(-1) - this.toques[0]) / (this.toques.length - 1)) / this.audio.playbackRate;
+    this.musica.bpm = bpm;
+    $('.bpm', this.el).textContent = `${Math.round(bpm)} BPM`;
+  }
+
   ligarControles() {
     const el = this.el, a = this.audio;
+    $('.bpm', el).onclick = () => this.marcarBpm();
+    this.toques = [];
     $('.play', el).onclick = () => this.alternar();
     $('.inicio', el).onclick = () => a.currentTime = 0;
     $('.sync', el).onclick = () => this.sincronizar();
@@ -263,7 +257,7 @@ class Deck {
       // Mix automático perto do fim. Usa timeupdate porque continua rodando em segundo plano.
       if (this.i === ativo && $('#auto').checked && !transicao && !this.loop && !a.paused) {
         const resta = (a.duration - a.currentTime) / a.playbackRate;
-        if (resta <= +$('#tempo-mix').value) proxima();
+        if (resta <= Math.min(+$('#tempo-mix').value, a.duration / 6)) proxima();
       }
     };
     a.onloadedmetadata = () => $('.total', el).textContent = relogio(a.duration);
@@ -309,8 +303,10 @@ async function transicionar(para, segundos) {
   aplicarCross(velho.audio.paused ? para : de);
   await novo.tocar();
   if (transicao !== t) return;
+  if (!novo.musica || novo.audio.paused) { cancelarTransicao(); atualizarEstado(); return; }
   ativo = para;
   historico.push(novo.musica);
+  lembrar(novo.musica);
   atualizarEstado();
   const concluir = () => {
     transicao = null;
@@ -375,26 +371,64 @@ function anterior() {
   transicionar(1 - ativo, 1);
 }
 
-/* Música escolhida na lista: toca e abre a mesa. */
-async function escolher(musica) {
+/* Música escolhida na lista. */
+async function escolher(musica, lista = contexto) {
   iniciarAudio();
+  if (youtube.ativo) youtube.fechar();
   cancelarTransicao();
+  contexto = lista.filter(m => m.url); // a mesa não toca vídeos do YouTube
   const destino = decks[ativo].audio.paused ? ativo : 1 - ativo;
   decks[1 - destino].automatico = true;
   decks[destino].carregar(musica);
-  abrirSala();
   const fim = transicionar(destino, 2);
   montarFila(musica);
   await fim;
 }
 
+/* Clique num cartão: música completa pelo YouTube se houver chave, senão prévia/áudio direto. */
+function abrirMusica(musica, lista) {
+  if (musica.fonte === 'youtube') youtube.tocarLink(musica, lista);
+  else if (musica.fonte === 'apple' && youtube.chave) youtube.tocar(musica, lista);
+  else escolher(musica, lista);
+}
+
+/* ---------- favoritas e recentes ---------- */
+
+let favoritas = guardado.ler('favoritas', []);
+const ehFavorita = m => favoritas.some(f => f.id === m.id);
+
+function favoritar(musica) {
+  if (!musica) return;
+  if (musica.local) { avisar('Arquivos do computador não ficam salvos nas favoritas.'); return; }
+  // Favoritar um vídeo de uma playlist guarda só o vídeo.
+  const salvar = musica.id.startsWith('yt-') ? { ...musica, playlist: '' } : musica;
+  favoritas = ehFavorita(musica) ? favoritas.filter(f => f.id !== musica.id) : [salvar, ...favoritas];
+  guardado.gravar('favoritas', favoritas);
+  $$('.fav').forEach(b => marcarFav(b, favoritas.some(f => f.id === b.dataset.id)));
+  atualizarEstado();
+}
+
+function marcarFav(botao, sim) {
+  botao.textContent = sim ? '♥' : '♡';
+  botao.classList.toggle('sim', sim);
+  botao.setAttribute('aria-pressed', sim);
+}
+
+function lembrar(musica) {
+  if (!musica || musica.local) return;
+  guardado.gravar('recentes', [musica, ...guardado.ler('recentes', []).filter(m => m.id !== musica.id)].slice(0, 40));
+}
+
 /* ---------- tela ---------- */
 
+function mostrarGenero() { $('#sala-genero').textContent = generoAtual ? `Gênero: ${generoAtual}` : ''; }
+
 function avisar(texto) {
-  $('#aviso').textContent = texto;
-  $('#sala-genero').textContent = texto;
+  const el = $('#toast');
+  el.textContent = texto;
+  el.hidden = false;
   clearTimeout(relogioAviso);
-  relogioAviso = setTimeout(() => $('#sala-genero').textContent = generoAtual ? `Gênero: ${generoAtual}` : '', 4000);
+  relogioAviso = setTimeout(() => el.hidden = true, 4500);
 }
 
 function item(musica) {
@@ -404,6 +438,7 @@ function item(musica) {
   titulo.textContent = musica.titulo;
   artista.textContent = [musica.artista, musica.genero].filter(Boolean).join(' · ');
   li.append(titulo, artista);
+  li.title = `${musica.titulo} – ${musica.artista}`;
   return li;
 }
 
@@ -413,11 +448,25 @@ function desenharLista(musicas) {
     const capa = document.createElement(m.capa ? 'img' : 'div');
     if (m.capa) { capa.src = m.capa; capa.loading = 'lazy'; capa.alt = ''; } else capa.className = 'semcapa';
     li.prepend(capa);
+    li.dataset.id = m.id;
     li.tabIndex = 0;
-    li.onclick = () => escolher(m);
-    li.onkeydown = e => { if (e.key === 'Enter') escolher(m); };
+    li.onclick = () => abrirMusica(m, musicas);
+    li.onkeydown = e => { if (e.key === 'Enter' && e.target === li) abrirMusica(m, musicas); };
+    const fav = document.createElement('button');
+    fav.className = 'fav';
+    fav.dataset.id = m.id;
+    fav.setAttribute('aria-label', 'Favoritar');
+    marcarFav(fav, ehFavorita(m));
+    fav.onclick = e => { e.stopPropagation(); favoritar(m); };
+    li.append(fav);
     return li;
   }));
+  marcarTocando();
+}
+
+function marcarTocando() {
+  const id = youtube.ativo ? youtube.musica?.id : decks[ativo].musica?.id;
+  $$('#lista li').forEach(li => li.classList.toggle('tocando', li.dataset.id === id));
 }
 
 function desenharFila() {
@@ -446,27 +495,40 @@ function atualizarEstado() {
     $('.play', d.el).textContent = tocando ? '❚❚ Pausar' : '▶ Tocar';
     $('.disco', d.el).classList.toggle('girando', tocando);
   });
-  const d = decks[ativo], m = d.musica;
+  const d = decks[ativo], m = youtube.ativo ? youtube.musica : d.musica;
+  const tocando = youtube.ativo ? youtube.tocando : !d.audio.paused;
   $('#mini').hidden = !m;
+  marcarTocando();
   if (!m) return;
   $('#mini-titulo').textContent = m.titulo;
-  $('#mini-artista').textContent = m.artista;
+  $('#mini-artista').textContent = m.artista + (!youtube.ativo && m.fonte === 'apple' ? ' · prévia de 30 s' : '');
   m.capa ? $('#mini-capa').src = m.capa : $('#mini-capa').removeAttribute('src');
-  $('#mini-play').textContent = d.audio.paused ? '▶' : '❚❚';
-  document.title = d.audio.paused ? 'DOQUEBRIN MUSIC' : `▶ ${m.titulo} – DOQUEBRIN MUSIC`;
-  if ('mediaSession' in navigator) {
+  $('#mini-play').textContent = tocando ? '❚❚' : '▶';
+  $('#mini-completa').hidden = youtube.ativo || m.fonte !== 'apple';
+  marcarFav($('#mini-fav'), ehFavorita(m));
+  document.title = tocando ? `▶ ${m.titulo} – DOQUEBRIN MUSIC` : 'DOQUEBRIN MUSIC';
+  if ('mediaSession' in navigator && !youtube.ativo) {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: m.titulo, artist: m.artista, album: 'DOQUEBRIN MUSIC',
-      artwork: m.capa ? [{ src: m.capa, sizes: '480x480' }] : [],
+      artwork: m.capa ? [{ src: m.capa }] : [],
     });
-    navigator.mediaSession.playbackState = d.audio.paused ? 'paused' : 'playing';
+    navigator.mediaSession.playbackState = tocando ? 'playing' : 'paused';
   }
 }
 
-function abrirSala() { $('#sala').hidden = false; $('#inicio').hidden = true; scrollTo(0, 0); }
+function abrirSala() {
+  // A mesa não mexe no som do YouTube: passa a música atual para o deck (prévia).
+  if (youtube.ativo) {
+    if (youtube.musica.fonte === 'youtube') { avisar('A mesa de DJ não toca vídeos do YouTube. Escolha outra música.'); return; }
+    escolher(youtube.musica, youtube.lista);
+  }
+  $('#sala').hidden = false; $('#inicio').hidden = true; scrollTo(0, 0);
+}
 function fecharSala() { $('#sala').hidden = true; $('#inicio').hidden = false; }
 
 function pausarTudo() { cancelarTransicao(); decks.forEach(d => d.audio.pause()); }
+
+const volumeGeral = () => +$('#master').value;
 
 /* ---------- efeitos (sintetizados, sem arquivos) ---------- */
 
@@ -530,10 +592,11 @@ function alternarGravacao() {
 /* ---------- ligações ---------- */
 
 let pedidoLista = 0;
-async function mostrar(titulo, carregar) {
+async function mostrar(titulo, carregar, dica = '') {
   const pedido = ++pedidoLista;
   fecharSala();
   $('#titulo-lista').textContent = titulo;
+  $('#dica').textContent = dica;
   $('#aviso').textContent = 'Carregando...';
   desenharLista([]);
   try {
@@ -542,21 +605,66 @@ async function mostrar(titulo, carregar) {
     $('#aviso').textContent = musicas.length ? '' : 'Nada encontrado.';
     desenharLista(musicas);
   } catch {
-    if (pedido === pedidoLista) $('#aviso').textContent = 'Não foi possível carregar. Confira sua internet e tente de novo.';
+    if (pedido !== pedidoLista) return;
+    $('#aviso').textContent = 'Não foi possível carregar. Confira sua internet. ';
+    const b = document.createElement('button');
+    b.textContent = 'Tentar de novo';
+    b.onclick = () => mostrar(titulo, carregar, dica);
+    $('#aviso').append(b);
   }
 }
 
-['', ...GENEROS].forEach(g => {
+const dicaSucessos = () => youtube.chave
+  ? 'Músicas completas pelo YouTube.'
+  : 'Tocando prévias de 30 s. Para ouvir inteiras, cole um link do YouTube na busca.';
+const INDEPENDENTES = 'Músicas completas de artistas independentes (Audius). Os grandes sucessos não estão aqui.';
+
+function chip(area, texto, acao) {
   const b = document.createElement('button');
-  b.textContent = g || 'Em alta';
-  b.onclick = () => mostrar(b.textContent, () => emAlta(g));
-  $('#generos').append(b);
-});
+  b.textContent = texto;
+  b.onclick = () => {
+    $$('#abas button, #generos button').forEach(x => x.closest('#' + area.id) && x.classList.remove('ligado'));
+    b.classList.add('ligado');
+    acao();
+  };
+  area.append(b);
+  return b;
+}
+
+function abaSucessos() {
+  $('#generos').replaceChildren();
+  PARADAS.map(([id, nome]) => chip($('#generos'), nome, () =>
+    mostrar(id ? `${nome} – mais tocadas` : 'Mais tocadas no Brasil', () => parada(id), dicaSucessos())))[0].click();
+}
+
+function abaIndependentes() {
+  $('#generos').replaceChildren();
+  ['', ...GENEROS_AUDIUS].map(g => chip($('#generos'), g || 'Em alta', () =>
+    mostrar(g || 'Independentes em alta', () => emAltaAudius(g), INDEPENDENTES)))[0].click();
+}
+
+function abaGuardadas(titulo, ler, vazio) {
+  $('#generos').replaceChildren();
+  mostrar(titulo, async () => ler(), ler().length ? '' : vazio);
+}
+
+const abaInicial = chip($('#abas'), 'Sucessos', abaSucessos);
+chip($('#abas'), 'Independentes', abaIndependentes);
+chip($('#abas'), '♥ Favoritas', () => abaGuardadas('Favoritas', () => favoritas, 'Toque no ♡ de uma música para salvar aqui.'));
+chip($('#abas'), 'Recentes', () => abaGuardadas('Ouvidas recentemente', () => guardado.ler('recentes', []), 'O que você ouvir aparece aqui.'));
 
 $('#busca').onsubmit = e => {
   e.preventDefault();
   const q = $('#q').value.trim();
-  if (q) mostrar(`Resultados para "${q}"`, () => buscarApi(`/tracks/search?query=${encodeURIComponent(q)}`));
+  if (!q) return;
+  const link = lerLinkYoutube(q);
+  if (link) { $('#q').value = ''; youtube.tocarLink(link); return; }
+  if (/^(https?:\/\/|www\.)/i.test(q)) { avisar('Só entendo links de vídeo ou playlist do YouTube.'); return; }
+  const independentes = $$('#abas button')[1].classList.contains('ligado');
+  $('#generos').replaceChildren();
+  mostrar(`Resultados para "${q}"`,
+    () => independentes ? buscarAudius(`/tracks/search?query=${encodeURIComponent(q)}`) : buscarSucessos(q),
+    independentes ? INDEPENDENTES : dicaSucessos());
 };
 
 $('#arquivos').onchange = e => {
@@ -565,7 +673,7 @@ $('#arquivos').onchange = e => {
     titulo: f.name.replace(/\.[^.]+$/, ''),
     artista: 'Arquivo do computador',
     genero: 'Minhas músicas',
-    bpm: 0, capa: '', local: true,
+    bpm: 0, capa: '', local: true, fonte: 'local',
     url: URL.createObjectURL(f),
   }));
   locais = [...locais.filter(m => !novas.some(n => n.id === m.id)), ...novas];
@@ -574,15 +682,19 @@ $('#arquivos').onchange = e => {
 };
 
 const botaoPlay = () => {
+  if (youtube.ativo) return youtube.alternar();
   const d = decks[ativo];
   if (d.audio.paused) d.tocar(); else pausarTudo();
 };
+const avancarFaixa = () => youtube.ativo ? youtube.proxima() : proxima(2);
+const voltarFaixa = () => youtube.ativo ? youtube.anterior() : anterior();
 
 $('#voltar').onclick = fecharSala;
 $('#abrir-sala').onclick = abrirSala;
 $('#mini-play').onclick = botaoPlay;
-$('#mini-prox').onclick = () => proxima(2);
-$('#mini-ant').onclick = anterior;
+$('#mini-prox').onclick = avancarFaixa;
+$('#mini-ant').onclick = voltarFaixa;
+$('#mini-fav').onclick = () => favoritar(youtube.ativo ? youtube.musica : decks[ativo].musica);
 $('#mixar').onclick = () => proxima();
 $('#cross').oninput = e => {
   const x = +e.target.value;
@@ -597,12 +709,56 @@ $('#cross').oninput = e => {
     }
   }
 };
-$('#master').oninput = e => { if (ctx) master.gain.value = +e.target.value; };
+$('#master').value = guardado.ler('volume', 0.9);
+$('#master').oninput = () => {
+  const v = volumeGeral();
+  if (ctx) master.gain.value = v;
+  youtube.player?.setVolume(v * 100);
+  guardado.gravar('volume', v);
+};
 $$('[data-pad]').forEach(b => b.onclick = () => efeito(b.dataset.pad));
 $('#gravar').onclick = alternarGravacao;
 
+/* Barra de tempo do rodapé. */
+$('#mini-posicao').oninput = e => {
+  const x = +e.target.value;
+  if (youtube.ativo) youtube.player?.seekTo(x * youtube.player.getDuration(), true);
+  else { const a = decks[ativo].audio; if (a.duration) a.currentTime = x * a.duration; }
+};
+setInterval(() => {
+  const a = decks[ativo].audio, p = youtube.player;
+  const agora = youtube.ativo ? p?.getCurrentTime?.() || 0 : a.currentTime;
+  const total = youtube.ativo ? p?.getDuration?.() || 0 : a.duration || 0;
+  $('#mini-posicao').value = total ? agora / total : 0;
+  $('#mini-tempo').textContent = `${relogio(agora)} / ${relogio(total)}`;
+}, 500);
+
+/* Ajustes: chave do YouTube e música completa. */
+function abrirAjustes() {
+  const m = youtube.ativo ? youtube.musica : decks[ativo].musica;
+  $('#abrir-yt').hidden = !m;
+  if (m) $('#abrir-yt').href = `https://www.youtube.com/results?search_query=${encodeURIComponent(m.artista + ' ' + m.titulo)}`;
+  $('#chave').value = youtube.chave;
+  $('#ajustes').showModal();
+}
+$('#abrir-ajustes').onclick = abrirAjustes;
+$('#mini-completa').onclick = () => {
+  const m = decks[ativo].musica;
+  if (youtube.chave) youtube.tocar(m, contexto.some(x => x.id === m.id) ? contexto : [m, ...fila]);
+  else abrirAjustes();
+};
+$('#salvar-chave').onclick = () => {
+  guardado.gravar('chaveYT', $('#chave').value.trim());
+  $('#ajustes').close();
+  if (!youtube.chave) youtube.fechar();
+  avisar(youtube.chave ? 'Chave salva. Clique numa música para ouvir completa.' : 'Chave removida.');
+  if ($$('#abas button')[0].classList.contains('ligado')) $('#dica').textContent = dicaSucessos();
+};
+$('#abrir-yt').onclick = () => pausarTudo();
+$('#fechar-yt').onclick = () => youtube.fechar();
+
 document.addEventListener('keydown', e => {
-  if (e.code === 'Space' && !e.target.closest('input,button,select,a,label') && decks[ativo].musica) {
+  if (e.code === 'Space' && !e.target.closest('input,button,select,a,label,dialog') && !$('#mini').hidden) {
     e.preventDefault();
     botaoPlay();
   }
@@ -610,10 +766,10 @@ document.addEventListener('keydown', e => {
 
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
-  ms.setActionHandler('play', () => decks[ativo].tocar());
-  ms.setActionHandler('pause', pausarTudo);
-  ms.setActionHandler('nexttrack', () => proxima(2));
-  ms.setActionHandler('previoustrack', anterior);
+  ms.setActionHandler('play', () => youtube.ativo ? youtube.player?.playVideo() : decks[ativo].tocar());
+  ms.setActionHandler('pause', () => youtube.ativo ? youtube.player?.pauseVideo() : pausarTudo());
+  ms.setActionHandler('nexttrack', avancarFaixa);
+  ms.setActionHandler('previoustrack', voltarFaixa);
 }
 
 // Loop preciso e crossfader animado enquanto a janela está visível.
@@ -628,4 +784,4 @@ if ('mediaSession' in navigator) {
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 
-mostrar('Em alta', () => emAlta(''));
+abaInicial.click();

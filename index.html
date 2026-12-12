@@ -13,15 +13,18 @@
 <header>
   <h1>DOQUEBRIN <span>MUSIC</span></h1>
   <form id="busca">
-    <input id="q" type="search" placeholder="Buscar música ou artista" autocomplete="off">
+    <input id="q" type="search" placeholder="Buscar ou colar link do YouTube" autocomplete="off">
     <button>Buscar</button>
   </form>
   <label class="botao">Minhas músicas<input id="arquivos" type="file" accept="audio/*" multiple hidden></label>
+  <button id="abrir-ajustes">⚙ Ajustes</button>
 </header>
 
 <main id="inicio">
+  <nav id="abas"></nav>
   <div id="generos"></div>
-  <h2 id="titulo-lista">Em alta</h2>
+  <h2 id="titulo-lista"></h2>
+  <p id="dica"></p>
   <p id="aviso"></p>
   <ul id="lista" class="grade"></ul>
 </main>
@@ -31,7 +34,7 @@
     <button id="voltar">← Voltar</button>
     <strong id="sala-genero"></strong>
     <label><input id="auto" type="checkbox" checked> Tocar sem parar (mesmo gênero)</label>
-    <label>Transição <select id="tempo-mix"><option value="4">4 s</option><option value="8" selected>8 s</option><option value="16">16 s</option></select></label>
+    <label>Transição <select id="tempo-mix"><option value="2">2 s</option><option value="4">4 s</option><option value="8" selected>8 s</option><option value="16">16 s</option></select></label>
   </div>
 
   <div class="mesa">
@@ -58,9 +61,38 @@
   <ul id="fila" class="linhas"></ul>
 </section>
 
+<aside id="yt" hidden>
+  <button id="fechar-yt" aria-label="Fechar vídeo">✕</button>
+  <div class="yt-caixa"><div id="yt-video"></div></div>
+</aside>
+
+<div id="toast" role="status" hidden></div>
+
+<dialog id="ajustes">
+  <h2>Ouvir músicas completas</h2>
+  <p>Os sucessos tocam como prévia de 30 segundos. Para ouvir inteiros aqui dentro, o site usa o YouTube com uma chave gratuita sua:</p>
+  <ol>
+    <li>Entre em <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">console.cloud.google.com</a> e crie um projeto.</li>
+    <li>Ative a <b>YouTube Data API v3</b>.</li>
+    <li>Em <b>Credenciais</b>, crie uma <b>chave de API</b> e cole abaixo.</li>
+  </ol>
+  <p><b>Sem chave:</b> copie o link de um vídeo ou playlist no YouTube, cole na busca e aperte Buscar.</p>
+  <label>Chave do YouTube<input id="chave" type="password" autocomplete="off" spellcheck="false"></label>
+  <p><small>A chave fica salva só neste navegador. A cota gratuita tem um limite diário de buscas.</small></p>
+  <form method="dialog" class="acoes">
+    <a id="abrir-yt" class="botao" target="_blank" rel="noopener" hidden>Abrir esta música no YouTube</a>
+    <button>Fechar</button>
+    <button type="button" id="salvar-chave" class="destaque">Salvar</button>
+  </form>
+</dialog>
+
 <footer id="mini" hidden>
+  <input id="mini-posicao" type="range" min="0" max="1" step="0.001" value="0" aria-label="Posição na música">
   <img id="mini-capa" alt="">
   <div class="mini-texto"><strong id="mini-titulo"></strong><small id="mini-artista"></small></div>
+  <small id="mini-tempo">0:00 / 0:00</small>
+  <button id="mini-fav" class="fav" aria-label="Favoritar">♡</button>
+  <button id="mini-completa">Ouvir completa</button>
   <button id="mini-ant" aria-label="Anterior">⏮</button>
   <button id="mini-play" aria-label="Tocar ou pausar">▶</button>
   <button id="mini-prox" aria-label="Próxima">⏭</button>
@@ -88,6 +120,8 @@
   <label>Filtro (abafado ↔ fino)<input class="filtro" type="range" min="-1" max="1" step="0.02" value="0"></label>
 </template>
 
+<script src="musicas.js"></script>
+<script src="youtube.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

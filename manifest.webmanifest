@@ -1,7 +1,7 @@
 {
   "name": "DOQUEBRIN MUSIC",
   "short_name": "DOQUEBRIN",
-  "description": "Busque e ouça músicas direto no site.",
+  "description": "Sucessos do Brasil, mesa de DJ e músicas independentes.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0d0b14",
